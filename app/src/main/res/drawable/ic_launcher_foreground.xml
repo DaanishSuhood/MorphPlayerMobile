@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The white play triangle of tools/icon/make_icons.py, sized for the 72dp circle of an adaptive icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="6.48"
+        android:strokeLineJoin="round"
+        android:pathData="M47.04,41.76L47.04,66.24L67.92,54Z" />
+</vector>

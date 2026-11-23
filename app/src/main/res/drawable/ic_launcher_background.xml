@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Desktop MorphPlayer's icon colours: amber at the top left to deep saffron at the bottom right. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient android:angle="315" android:startColor="#FFB000" android:endColor="#E85400" />
+</shape>

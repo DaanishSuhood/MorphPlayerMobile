@@ -1,0 +1,21 @@
+# Gradle and build output
+.gradle/
+.kotlin/
+build/
+/app/release/
+
+# Android Studio
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Machine-specific: SDK location and the release signing key
+local.properties
+keystore.properties
+*.jks
+*.keystore
+
+# Release builds (publish.ps1)
+artifacts/
