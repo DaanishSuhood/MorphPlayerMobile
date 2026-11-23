@@ -30,6 +30,11 @@ object SubtitleFinder {
 
     private val languages: Map<String, String> by lazy { buildLanguageTable() }
 
+    /** Builds the language table ahead of time (it names every language Java knows), off the main thread. */
+    fun prepare() {
+        languages
+    }
+
     fun find(video: File): List<SubtitleMatch> {
         val folder = video.parentFile ?: return emptyList()
         val files = folder.listFiles() ?: return emptyList()

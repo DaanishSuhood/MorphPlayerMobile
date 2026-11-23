@@ -185,6 +185,9 @@ class PlayerController(
     /** The app is on screen (or in its picture-in-picture window). */
     private var uiVisible = false
 
+    /** One audio session for the app's life, as VLC for Android has, so equalisers and effects can attach to it. */
+    private val audioSessionId by lazy { context.getSystemService(AudioManager::class.java).generateAudioSessionId() }
+
     init {
         createEngine()
     }
@@ -194,9 +197,16 @@ class PlayerController(
             "--no-video-title-show",
             // Subtitle files are found by SubtitleFinder, which matches far more names than LibVLC 3 does.
             "--no-sub-autodetect-file",
-            "--stereo-mode=${state.stereoMode}",
             "--audio-time-stretch", // speed changes keep the pitch
+            // The audio options VLC for Android starts LibVLC with (its VLCOptions.kt), so sound comes out as it
+            // does in VLC. Voices in videos sounded thin and crackly, like a phone call, where VLC was clean.
+            "--audio-resampler=soxr",
+            "--audiotrack-session-id=$audioSessionId",
+            // Warnings and errors from LibVLC in logcat, for working out problems like that one.
+            "-v",
         )
+        // Only when a mode is chosen: "Original" leaves LibVLC to decide, as VLC does.
+        if (state.stereoMode != 0) options += "--stereo-mode=${state.stereoMode}"
         libVlc = LibVLC(context, options)
         player = MediaPlayer(libVlc)
         player.setEventListener(MediaPlayer.EventListener { onEvent(it) })
