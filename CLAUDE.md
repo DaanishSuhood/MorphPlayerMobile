@@ -26,6 +26,10 @@ Android (`org.videolan.android:libvlc-all` 3.x). Single module `:app`, package `
 - Behaviour mirrors desktop MorphPlayer and MorphPlayerTV where it applies: resume rules (≥3 min long, not within
   30 s of either end), shuffle rounds, "previous" restarts after 3 s, speed list, stereo modes, `SubtitleFinder`
   rules, themes and accents. Port changes across when one side changes.
+- LibVLC starts with VLC for Android's audio options (`--audio-resampler=soxr`, `--audiotrack-session-id`, and
+  `--stereo-mode` only when one is chosen). Without them, voices in videos sounded thin and crackly on an Exynos 1380
+  phone (LibVLC resamples continuously to keep sound in sync). MorphPlayerTV keeps its own options on purpose: it
+  doesn't have the problem on the TV box, so this is not ported there.
 - Stereo mode is a LibVLC start-up option (`--stereo-mode`) because the Android bindings have no `setChannel`;
   changing it rebuilds LibVLC and the player.
 - The app places the video, not LibVLC's `VLCVideoLayout`/VideoHelper: `PlayerController` attaches `VideoView`'s
