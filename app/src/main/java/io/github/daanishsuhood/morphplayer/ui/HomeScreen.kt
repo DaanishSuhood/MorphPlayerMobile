@@ -36,6 +36,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -60,6 +61,7 @@ import io.github.daanishsuhood.morphplayer.data.StorageAccess
 import io.github.daanishsuhood.morphplayer.data.formatTime
 import io.github.daanishsuhood.morphplayer.net.Updates
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -74,6 +76,8 @@ fun HomeScreen(nav: Navigator) {
     // Bumped to look again: back from another app, or a drive plugged in.
     var looks by remember { mutableIntStateOf(0) }
     var allFolders by rememberSaveable { mutableStateOf(false) }
+    var refreshing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     fun refresh() {
         drives = Storage.drives(context)
@@ -105,7 +109,21 @@ fun HomeScreen(nav: Navigator) {
     val askForMedia = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refresh() }
 
     val folders by produceState(emptyList<io.github.daanishsuhood.morphplayer.data.MediaFolder>(), access, looks) {
-        value = if (access == StorageAccess.None) emptyList() else withContext(Dispatchers.IO) { Storage.mediaFolders(context) }
+        val found = if (access == StorageAccess.None) emptyList() else withContext(Dispatchers.IO) { Storage.mediaFolders(context) }
+        value = found
+        refreshing = false
+    }
+
+    // Pulled down: Android's media index can be minutes (or a restart) behind files copied onto the phone, so
+    // look through the storage for files it's missing, wait for it to take them in, then list the folders again.
+    fun pullToRefresh() {
+        if (access == StorageAccess.None) return
+        refreshing = true
+        scope.launch {
+            val roots = withContext(Dispatchers.IO) { Storage.drives(context).map { it.root } }
+            withContext(Dispatchers.IO) { Storage.updateMediaIndex(context, roots, maxDepth = 8) }
+            refresh() // the folder list clears `refreshing` once it has been read again
+        }
     }
     val stateVersion by app.state.changes.collectAsState()
     val continueWatching = remember(stateVersion, access, looks) {
@@ -124,121 +142,123 @@ fun HomeScreen(nav: Navigator) {
                 }
             },
         )
-        LazyColumn(Modifier.fillMaxSize()) {
-            update?.let { release ->
-                item {
-                    Notice(
-                        text = "MorphPlayer ${release.version} is out. You have ${Updates.currentVersion}.",
-                        button = "Update",
-                        onClick = { nav.push(Screen.Settings) },
-                    )
-                }
-            }
-
-            when (access) {
-                StorageAccess.None -> item {
-                    Notice(
-                        text = "MorphPlayer needs permission to show the videos and music on your phone.",
-                        button = "Allow access",
-                        onClick = { askForMedia.launch(Storage.mediaPermissions) },
-                    )
-                }
-                StorageAccess.MediaOnly -> item {
-                    Notice(
-                        text = "Subtitle files beside your videos are hidden until MorphPlayer has All files access.",
-                        button = "Allow",
-                        onClick = { Storage.allFilesAccessIntent(context)?.let(context::startActivity) },
-                    )
-                }
-                StorageAccess.Full -> {}
-            }
-
-            if (continueWatching.isNotEmpty()) {
-                item { SectionTitle("Continue watching") }
-                item {
-                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(continueWatching, key = { it.first }) { (path, point) ->
-                            val file = File(path)
-                            ResumeCard(
-                                title = file.nameWithoutExtension,
-                                detail = "${formatTime(point.timeMs)} of ${formatTime(point.lengthMs)}",
-                                icon = if (MediaFiles.isAudio(file.name)) R.drawable.ic_music else R.drawable.ic_movie,
-                                progress = if (point.lengthMs > 0) point.timeMs.toFloat() / point.lengthMs else 0f,
-                                onClick = {
-                                    // The rest of its folder plays on after it, as when opened from the folder.
-                                    val folder = file.parentFile?.listFiles()
-                                        ?.filter { it.isFile && MediaFiles.isMedia(it.name) }
-                                        ?.sortedWith(compareBy(MediaFiles.naturalOrder) { it.name })
-                                        ?.takeIf { list -> list.any { it.path == file.path } }
-                                        ?: listOf(file)
-                                    app.player.playFiles(folder, folder.indexOfFirst { it.path == file.path }.coerceAtLeast(0))
-                                    nav.openPlayer()
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (folders.isNotEmpty()) {
-                item { SectionTitle("Folders with videos and music") }
-                val shown = if (allFolders) folders else folders.take(FOLDERS_SHOWN)
-                items(shown, key = { "folder:" + it.folder.path }) { folder ->
-                    ListRow(
-                        title = folder.folder.name,
-                        subtitle = listOfNotNull(
-                            folder.videos.takeIf { it > 0 }?.let { if (it == 1) "1 video" else "$it videos" },
-                            folder.songs.takeIf { it > 0 }?.let { if (it == 1) "1 song" else "$it songs" },
-                        ).joinToString(" · ") + "  ·  " + shortPath(folder.folder),
-                        icon = R.drawable.ic_folder,
-                        iconTint = Accent,
-                        onClick = { nav.push(Screen.Browser(folder.folder.path, folder.folder.name)) },
-                    )
-                }
-                if (folders.size > FOLDERS_SHOWN) {
+        PullToRefresh(refreshing = refreshing, onRefresh = ::pullToRefresh, modifier = Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize()) {
+                update?.let { release ->
                     item {
-                        TextButton(onClick = { allFolders = !allFolders }, modifier = Modifier.padding(start = 8.dp)) {
-                            Text(if (allFolders) "Show fewer" else "Show all ${folders.size} folders", color = Accent)
+                        Notice(
+                            text = "MorphPlayer ${release.version} is out. You have ${Updates.currentVersion}.",
+                            button = "Update",
+                            onClick = { nav.push(Screen.Settings) },
+                        )
+                    }
+                }
+
+                when (access) {
+                    StorageAccess.None -> item {
+                        Notice(
+                            text = "MorphPlayer needs permission to show the videos and music on your phone.",
+                            button = "Allow access",
+                            onClick = { askForMedia.launch(Storage.mediaPermissions) },
+                        )
+                    }
+                    StorageAccess.MediaOnly -> item {
+                        Notice(
+                            text = "Subtitle files beside your videos are hidden until MorphPlayer has All files access.",
+                            button = "Allow",
+                            onClick = { Storage.allFilesAccessIntent(context)?.let(context::startActivity) },
+                        )
+                    }
+                    StorageAccess.Full -> {}
+                }
+
+                if (continueWatching.isNotEmpty()) {
+                    item { SectionTitle("Continue watching") }
+                    item {
+                        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            items(continueWatching, key = { it.first }) { (path, point) ->
+                                val file = File(path)
+                                ResumeCard(
+                                    title = file.nameWithoutExtension,
+                                    detail = "${formatTime(point.timeMs)} of ${formatTime(point.lengthMs)}",
+                                    icon = if (MediaFiles.isAudio(file.name)) R.drawable.ic_music else R.drawable.ic_movie,
+                                    progress = if (point.lengthMs > 0) point.timeMs.toFloat() / point.lengthMs else 0f,
+                                    onClick = {
+                                        // The rest of its folder plays on after it, as when opened from the folder.
+                                        val folder = file.parentFile?.listFiles()
+                                            ?.filter { it.isFile && MediaFiles.isMedia(it.name) }
+                                            ?.sortedWith(compareBy(MediaFiles.naturalOrder) { it.name })
+                                            ?.takeIf { list -> list.any { it.path == file.path } }
+                                            ?: listOf(file)
+                                        app.player.playFiles(folder, folder.indexOfFirst { it.path == file.path }.coerceAtLeast(0))
+                                        nav.openPlayer()
+                                    },
+                                )
+                            }
                         }
                     }
                 }
-            }
 
-            if (access != StorageAccess.None && drives.isNotEmpty()) {
-                item { SectionTitle("Storage") }
-                items(drives, key = { "drive:" + it.root.path }) { drive ->
+                if (folders.isNotEmpty()) {
+                    item { SectionTitle("Folders with videos and music") }
+                    val shown = if (allFolders) folders else folders.take(FOLDERS_SHOWN)
+                    items(shown, key = { "folder:" + it.folder.path }) { folder ->
+                        ListRow(
+                            title = folder.folder.name,
+                            subtitle = listOfNotNull(
+                                folder.videos.takeIf { it > 0 }?.let { if (it == 1) "1 video" else "$it videos" },
+                                folder.songs.takeIf { it > 0 }?.let { if (it == 1) "1 song" else "$it songs" },
+                            ).joinToString(" · ") + "  ·  " + shortPath(folder.folder),
+                            icon = R.drawable.ic_folder,
+                            iconTint = Accent,
+                            onClick = { nav.push(Screen.Browser(folder.folder.path, folder.folder.name)) },
+                        )
+                    }
+                    if (folders.size > FOLDERS_SHOWN) {
+                        item {
+                            TextButton(onClick = { allFolders = !allFolders }, modifier = Modifier.padding(start = 8.dp)) {
+                                Text(if (allFolders) "Show fewer" else "Show all ${folders.size} folders", color = Accent)
+                            }
+                        }
+                    }
+                }
+
+                if (access != StorageAccess.None && drives.isNotEmpty()) {
+                    item { SectionTitle("Storage") }
+                    items(drives, key = { "drive:" + it.root.path }) { drive ->
+                        ListRow(
+                            title = drive.name,
+                            subtitle = if (drive.removable) "Browse every folder on it" else "Browse every folder",
+                            icon = if (drive.removable) R.drawable.ic_drive else R.drawable.ic_phone,
+                            iconTint = Accent,
+                            onClick = { nav.push(Screen.Browser(drive.root.path, drive.name)) },
+                        )
+                    }
+                }
+
+                item { SectionTitle("Streams") }
+                item {
                     ListRow(
-                        title = drive.name,
-                        subtitle = if (drive.removable) "Browse every folder on it" else "Browse every folder",
-                        icon = if (drive.removable) R.drawable.ic_drive else R.drawable.ic_phone,
+                        title = "Open a stream",
+                        subtitle = "Paste an address: HLS, M3U or PLS playlists, web video, rtsp:// cameras",
+                        icon = R.drawable.ic_add,
                         iconTint = Accent,
-                        onClick = { nav.push(Screen.Browser(drive.root.path, drive.name)) },
+                        onClick = { nav.push(Screen.Streams) },
                     )
                 }
+                items(streams, key = { "stream:" + it.url }) { stream ->
+                    ListRow(
+                        title = stream.title,
+                        subtitle = stream.url,
+                        icon = R.drawable.ic_link,
+                        onClick = {
+                            app.player.playLocation(stream.url, rememberStream = true)
+                            nav.openPlayer()
+                        },
+                    )
+                }
+                item { NavigationBarSpace() }
             }
-
-            item { SectionTitle("Streams") }
-            item {
-                ListRow(
-                    title = "Open a stream",
-                    subtitle = "Paste an address: HLS, M3U or PLS playlists, web video, rtsp:// cameras",
-                    icon = R.drawable.ic_add,
-                    iconTint = Accent,
-                    onClick = { nav.push(Screen.Streams) },
-                )
-            }
-            items(streams, key = { "stream:" + it.url }) { stream ->
-                ListRow(
-                    title = stream.title,
-                    subtitle = stream.url,
-                    icon = R.drawable.ic_link,
-                    onClick = {
-                        app.player.playLocation(stream.url, rememberStream = true)
-                        nav.openPlayer()
-                    },
-                )
-            }
-            item { NavigationBarSpace() }
         }
     }
 }

@@ -36,6 +36,10 @@ It runs on Android 8.0 and later, 32-bit and 64-bit ARM. Later versions install 
 | **Storage** | The phone's storage, a memory card or a USB drive, to browse folder by folder |
 | **Streams** | Open a stream address, and the ones you opened before |
 
+**Pull down** on the home screen or in a folder to look again. On the home screen this also finds files Android
+hasn't noticed yet (it can be minutes behind, or wait for a restart) and drops ones deleted elsewhere. A folder you
+have open looks again by itself when you come back to MorphPlayer.
+
 Pick a file and its folder becomes the playlist. Files from other apps work too: **Open with → MorphPlayer** from a
 file manager, or **Share → MorphPlayer** for a video, a song, or a message with a stream link in it.
 

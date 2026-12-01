@@ -5,6 +5,7 @@ import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -14,7 +15,10 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 
 /** A place to browse: the phone's own storage, a memory card or a USB drive. */
 data class Drive(val name: String, val root: File, val removable: Boolean)
@@ -124,6 +128,73 @@ object Storage {
             .filter { it.folder.isDirectory }
             .sortedByDescending { it.newestMs }
     }
+
+    /**
+     * Brings Android's media index up to date under [roots], down to [maxDepth] folders below them: files copied in
+     * that it hasn't noticed yet are added, and files deleted behind its back are dropped. Android catches up by
+     * itself eventually (sometimes only after a restart); a pull to refresh shouldn't have to wait for that.
+     * Returns once the index has taken the changes in, or after a few seconds. Call it off the main thread.
+     */
+    suspend fun updateMediaIndex(context: Context, roots: List<File>, maxDepth: Int) {
+        val indexed = HashSet<String>()
+        for (uri in listOf(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, MediaStore.Audio.Media.EXTERNAL_CONTENT_URI)) {
+            try {
+                @Suppress("DEPRECATION") // MediaColumns.DATA, as above.
+                context.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DATA), null, null, null)?.use { cursor ->
+                    while (cursor.moveToNext()) cursor.getString(0)?.let(indexed::add)
+                }
+            } catch (_: Exception) {
+                return // No permission, or the index is being rebuilt: nothing to compare against.
+            }
+        }
+
+        val onDisk = HashSet<String>()
+        var budget = MAX_FOLDERS_WALKED
+        fun walk(folder: File, depth: Int) {
+            if (budget-- <= 0) return
+            val children = folder.listFiles() ?: return
+            // Android leaves folders with a .nomedia file out of the index on purpose (app caches, WhatsApp's Sent…).
+            if (children.any { it.name == ".nomedia" }) return
+            for (child in children) {
+                if (child.name.startsWith('.')) continue
+                if (child.isDirectory) {
+                    // Apps' private folders can't be read anyway.
+                    if (depth < maxDepth && !(child.parentFile?.name == "Android" && child.name in setOf("data", "obb"))) {
+                        walk(child, depth + 1)
+                    }
+                } else if (MediaFiles.isMedia(child.name)) {
+                    onDisk += child.path
+                }
+            }
+        }
+        roots.forEach { walk(it, 0) }
+
+        val added = onDisk.filter { it !in indexed }
+        // Only under the folders walked, and only as deep: elsewhere "not found" proves nothing.
+        val removed = indexed.filter { path ->
+            roots.any { root -> isWithin(path, root.path, maxDepth) } && !File(path).exists()
+        }
+        val changed = (added + removed).toTypedArray()
+        if (changed.isEmpty()) return
+
+        val done = CompletableDeferred<Unit>()
+        val remaining = AtomicInteger(changed.size)
+        MediaScannerConnection.scanFile(context.applicationContext, changed, null) { _, _ ->
+            if (remaining.decrementAndGet() == 0) done.complete(Unit)
+        }
+        withTimeoutOrNull(INDEX_WAIT_MS) { done.await() }
+    }
+
+    /** Whether [path] is a file in [root] or at most [maxDepth] folders below it. */
+    private fun isWithin(path: String, root: String, maxDepth: Int): Boolean {
+        val prefix = root.trimEnd('/') + "/"
+        if (!path.startsWith(prefix)) return false
+        return path.substring(prefix.length).count { it == '/' } <= maxDepth
+    }
+
+    /** A cap on the folders one refresh looks through, so a huge memory card can't keep it going for minutes. */
+    private const val MAX_FOLDERS_WALKED = 20_000
+    private const val INDEX_WAIT_MS = 10_000L
 
     /**
      * The file behind a content:// address another app handed over, when MorphPlayer may read it directly: then

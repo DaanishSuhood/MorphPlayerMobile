@@ -51,7 +51,9 @@ Android (`org.videolan.android:libvlc-all` 3.x). Single module `:app`, package `
   Screens read colours through `LocalPalette` (`Accent`, `Fg`, …); the player uses `OverVideoTheme`, always light on
   dark. Give `RadioButton`/`Switch`/`Slider` explicit colours (`MorphRadio`, `MorphSwitch`, `morphSliderColors`).
 - Storage: media permissions show only video/audio; subtitle files need `MANAGE_EXTERNAL_STORAGE` (All files
-  access). The home screen's folders come from MediaStore (`Storage.mediaFolders`). "Open with" content:// links are
+  access). The home screen's folders come from MediaStore (`Storage.mediaFolders`); pull-to-refresh first runs
+  `Storage.updateMediaIndex`, which walks the drives and hands MediaStore only the files it's missing or still lists
+  after deletion (a whole-volume rescan would be slow). The browser lists with `File.listFiles`, again on resume. "Open with" content:// links are
   turned back into files where possible (`Storage.fileFor`) so subtitles and resume work.
 
 ## Style
