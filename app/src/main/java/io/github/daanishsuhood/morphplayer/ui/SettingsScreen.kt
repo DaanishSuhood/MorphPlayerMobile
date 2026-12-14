@@ -278,7 +278,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             item {
                 ListRow(
                     title = "About MorphPlayer ${Updates.currentVersion}",
-                    subtitle = "MIT licence · github.com/DaanishSuhood/MorphPlayerMobile. Plays with LibVLC (LGPL 2.1, videolan.org).",
+                    subtitle = "MIT licence · github.com/DaanishSuhood/MorphPlayerMobile. Uses LibVLC (LGPL 2.1), AndroidX and Kotlin (Apache 2.0).",
                     icon = R.drawable.ic_play,
                     iconTint = Accent,
                     onClick = {},
