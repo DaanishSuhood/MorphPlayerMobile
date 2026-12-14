@@ -38,6 +38,7 @@ import io.github.daanishsuhood.morphplayer.player.PlayerActionReceiver
 import io.github.daanishsuhood.morphplayer.player.PlayerUi
 import io.github.daanishsuhood.morphplayer.ui.BrowserScreen
 import io.github.daanishsuhood.morphplayer.ui.HomeScreen
+import io.github.daanishsuhood.morphplayer.ui.LicencesScreen
 import io.github.daanishsuhood.morphplayer.ui.MiniPlayer
 import io.github.daanishsuhood.morphplayer.ui.MorphTheme
 import io.github.daanishsuhood.morphplayer.ui.PlayerScreen
@@ -171,6 +172,7 @@ sealed interface Screen {
     data class Browser(val path: String, val title: String) : Screen { override val key = "browser:$path" }
     data object Streams : Screen { override val key = "streams" }
     data object Settings : Screen { override val key = "settings" }
+    data object Licences : Screen { override val key = "licences" }
     data object Player : Screen { override val key = "player" }
 }
 
@@ -266,7 +268,8 @@ private fun AppRoot(request: MutableStateFlow<Intent?>) {
                     Screen.Home -> HomeScreen(nav)
                     is Screen.Browser -> BrowserScreen(File(screen.path), screen.title, nav)
                     Screen.Streams -> StreamsScreen(nav)
-                    Screen.Settings -> SettingsScreen(onBack = { nav.pop() })
+                    Screen.Settings -> SettingsScreen(onBack = { nav.pop() }, onOpenLicences = { nav.push(Screen.Licences) })
+                    Screen.Licences -> LicencesScreen(onBack = { nav.pop() })
                     Screen.Player -> PlayerScreen(onExit = ::leavePlayer)
                 }
             }

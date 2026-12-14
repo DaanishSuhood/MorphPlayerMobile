@@ -1,6 +1,7 @@
 package io.github.daanishsuhood.morphplayer
 
 import io.github.daanishsuhood.morphplayer.data.MediaFiles
+import io.github.daanishsuhood.morphplayer.data.Notices
 import io.github.daanishsuhood.morphplayer.data.Playlists
 import io.github.daanishsuhood.morphplayer.data.SubtitleFinder
 import io.github.daanishsuhood.morphplayer.data.formatTime
@@ -192,5 +193,54 @@ class ThemesTest {
     fun textOnTheAccentIsWhicheverReadsBetter() {
         assertEquals(0x000000, Themes.inkOn(0xFF8800))
         assertEquals(0xFFFFFF, Themes.inkOn(0x3B2A80))
+    }
+}
+
+class NoticesTest {
+    @Test
+    fun markdownBecomesPlainBlocks() {
+        val blocks = Notices.parse(
+            """
+            # Third-party notices
+
+            Source code is under the MIT License (see [LICENSE](LICENSE)). It is **not**
+            covered by `other` terms.
+
+            | Component | Source |
+            | --- | --- |
+            | LibVLC | [code.videolan.org/videolan/vlc](https://code.videolan.org/videolan/vlc) |
+            | Kotlin | [Kotlin](https://kotlinlang.org) |
+
+            ```text
+               Line one
+               line two
+
+               Next part
+            ```
+            """.trimIndent()
+        )
+        assertEquals(
+            listOf(
+                Notices.Block.Heading("Third-party notices"),
+                Notices.Block.Paragraph("Source code is under the MIT License (see LICENSE). It is not covered by other terms."),
+                Notices.Block.Paragraph("Component · Source"),
+                Notices.Block.Paragraph("LibVLC · code.videolan.org/videolan/vlc"),
+                Notices.Block.Paragraph("Kotlin · Kotlin (https://kotlinlang.org)"),
+                Notices.Block.Preformatted("   Line one\n   line two"),
+                Notices.Block.Preformatted("   Next part"),
+            ),
+            blocks,
+        )
+    }
+
+    /** The real files the build bundles: the LGPL and Apache texts must come through as licence text. */
+    @Test
+    fun bundledNoticesParse() {
+        val blocks = Notices.parse(File("../THIRD-PARTY-NOTICES.md").readText())
+        assertEquals(Notices.Block.Heading("Third-party notices"), blocks.first())
+        val text = blocks.filterIsInstance<Notices.Block.Preformatted>().joinToString("\n") { it.text }
+        assertTrue(text.contains("GNU LESSER GENERAL PUBLIC LICENSE"))
+        assertTrue(text.contains("Apache License"))
+        assertTrue(Notices.plain(File("../LICENSE").readText()).isNotEmpty())
     }
 }

@@ -71,6 +71,36 @@ android {
     }
 }
 
+// LICENSE and THIRD-PARTY-NOTICES.md live at the repository root, where GitHub shows them. This copies them into
+// the APK's assets at build time, so the app carries its licences (Settings → Open-source licences shows them) and there is still
+// only one copy of each to keep up to date.
+abstract class CopyLicences : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val licences: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val dir = outputDir.get().asFile
+        dir.deleteRecursively()
+        dir.mkdirs()
+        licences.forEach { it.copyTo(dir.resolve(it.name)) }
+    }
+}
+
+val copyLicences = tasks.register<CopyLicences>("copyLicences") {
+    licences.from(rootProject.file("LICENSE"), rootProject.file("THIRD-PARTY-NOTICES.md"))
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(copyLicences, CopyLicences::outputDir)
+    }
+}
+
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.foundation)

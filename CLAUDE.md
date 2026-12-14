@@ -20,8 +20,11 @@ Android (`org.videolan.android:libvlc-all` 3.x). Single module `:app`, package `
 ## Decisions to keep
 
 - **MIT licence: no GPL dependencies.** That is why there is no YouTube/yt-dlp/NewPipeExtractor support.
-  `THIRD-PARTY-NOTICES.md` (with the full LGPL and Apache texts) isn't in the APK, so every release attaches it.
-  Keep it and the About line in Settings in step with the dependencies.
+  `THIRD-PARTY-NOTICES.md` (with the full LGPL and Apache texts) and `LICENSE` stay at the repo root; the
+  `copyLicences` task in `app/build.gradle.kts` copies them into the APK's assets, and Settings → Open-source
+  licences (`LicencesScreen`, parsed by `data/Notices.kt`) shows them. Releases still attach the notices for the
+  download page. Keep them and the About line in Settings in step with the dependencies. `Notices` only handles the
+  Markdown those files use: check the screen after changing their layout.
 - Separate repo from desktop MorphPlayer and MorphPlayerTV: each updater reads "latest release" of its own repo.
 - Sideloaded only (no Play Store). Self-update downloads the release APK and refuses it unless the release's
   `SHA256SUMS.txt` lists its hash. All releases must use the same signing key (`keystore.properties`, git-ignored).

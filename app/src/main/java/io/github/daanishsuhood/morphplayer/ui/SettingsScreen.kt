@@ -45,7 +45,7 @@ import io.github.daanishsuhood.morphplayer.player.PlayerController
 import kotlinx.coroutines.launch
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onOpenLicences: () -> Unit) {
     val context = LocalContext.current
     val app = MorphApp.instance
     val state = app.state
@@ -282,6 +282,15 @@ fun SettingsScreen(onBack: () -> Unit) {
                     icon = R.drawable.ic_play,
                     iconTint = Accent,
                     onClick = {},
+                )
+            }
+            item {
+                ListRow(
+                    title = "Open-source licences",
+                    subtitle = "MorphPlayer's MIT licence, and the licences of LibVLC and the other libraries it uses",
+                    icon = R.drawable.ic_play,
+                    iconTint = Accent,
+                    onClick = onOpenLicences,
                 )
             }
             item { NavigationBarSpace() }
